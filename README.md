@@ -69,6 +69,7 @@ python -m producer.velib_producer
 
 # 6. Vérification et restitution (terminal 3)
 python scripts/check_mongo.py --indexes
+python scripts/smoke_test.py                         # vérifie toute la chaîne (OK/KO)
 streamlit run dashboard/app.py                         # http://localhost:8501
 ```
 
@@ -228,6 +229,7 @@ Contrôles des écritures :
 
 ```bash
 python scripts/check_mongo.py --indexes
+python scripts/smoke_test.py                         # vérifie toute la chaîne (OK/KO)
 docker compose exec mongodb mongosh velib --eval 'db.station_latest.countDocuments({status: "VIDE"})'
 docker compose exec mongodb mongosh velib --eval 'db.station_windows_5min.find().sort({window_start: -1}).limit(3)'
 ```
