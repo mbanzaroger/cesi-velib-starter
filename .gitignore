@@ -12,3 +12,8 @@ data/
 # IDE
 .vscode/
 .idea/
+
+# Tests / Spark local
+.pytest_cache/
+spark-warehouse/
+metastore_db/

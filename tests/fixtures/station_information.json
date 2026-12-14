@@ -1,0 +1,40 @@
+{
+ "last_updated": 1797243600,
+ "ttl": 3600,
+ "data": {
+  "stations": [
+   {
+    "station_id": 213688169,
+    "stationCode": "16107",
+    "name": "Station test A",
+    "lat": 48.865983,
+    "lon": 2.275725,
+    "capacity": 35
+   },
+   {
+    "station_id": 99950133,
+    "stationCode": "6015",
+    "name": "Station test B",
+    "lat": 48.8513,
+    "lon": 2.3437,
+    "capacity": 20
+   },
+   {
+    "station_id": 516709288,
+    "stationCode": "11104",
+    "name": "Station test C",
+    "lat": 48.859,
+    "lon": 2.38,
+    "capacity": 30
+   },
+   {
+    "station_id": 36255,
+    "stationCode": "7002",
+    "name": "Station test D",
+    "lat": 48.857,
+    "lon": 2.3,
+    "capacity": 22
+   }
+  ]
+ }
+}
