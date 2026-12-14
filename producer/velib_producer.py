@@ -92,8 +92,11 @@ def validate_gbfs(payload: Any, feed_name: str) -> tuple[list[dict[str, Any]], i
         raise ValidationError(f"{feed_name} : champ 'data.stations' absent ou invalide")
     if not stations:
         raise ValidationError(f"{feed_name} : aucune station dans la réponse")
-    last_updated = payload.get("last_updated")
-    if not isinstance(last_updated, (int, float)):
+    # GBFS standard : "last_updated" ; Vélib' publie aussi "lastUpdatedOther".
+    last_updated = payload.get("last_updated", payload.get("lastUpdatedOther"))
+    if isinstance(last_updated, str) and last_updated.strip().isdigit():
+        last_updated = int(last_updated)
+    if not isinstance(last_updated, (int, float)) or isinstance(last_updated, bool):
         last_updated = None  # champ facultatif côté traitement
     return stations, int(last_updated) if last_updated is not None else None
 

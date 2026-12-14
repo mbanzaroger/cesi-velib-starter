@@ -35,6 +35,12 @@ def test_validate_rejects_invalid(payload):
         vp.validate_gbfs(payload, "station_status")
 
 
+def test_validate_velib_last_updated_other(status_payload):
+    payload = dict(status_payload)
+    payload["lastUpdatedOther"] = payload.pop("last_updated")
+    assert vp.validate_gbfs(payload, "station_status")[1] == 1797243600
+
+
 def test_build_messages(status_payload):
     stations, last_updated = vp.validate_gbfs(status_payload, "station_status")
     stations.append(dict(stations[0]))  # doublon dans l'instantané
