@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Vélib' — Tableau de bord interactif</title>
+<meta name="claude:search" content="Tableau de bord interactif de disponibilité des stations Vélib' en données de démonstration. On filtre par catégorie, cherche une station, trie le classement et suit l'évolution des vélos sur fenêtres de 5 minutes. Maquette du tableau de bord du projet Kafka, Spark et MongoDB.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Public+Sans:wght@400;600&display=swap">
+<style>
+:root{--bg:#eef3f2;--card:#fff;--ink:#12303a;--mute:#5b7078;--line:#d3dedc;--acc:#0b7a75;
+--VIDE:#d7301f;--FAIBLE_DISPO:#f08a24;--NORMALE:#2f9e5b;--PRESQUE_PLEINE:#4aa3d6;--PLEINE:#3f5fb5;--HORS_SERVICE:#8a949a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1b1f;--card:#16282d;--ink:#e6f0ee;--mute:#93a9ad;--line:#27403f;--acc:#4cc9bd;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1b1f;--card:#16282d;--ink:#e6f0ee;--mute:#93a9ad;--line:#27403f;--acc:#4cc9bd;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "Public Sans",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+h1,h2,.kpi b{font-family:"Bricolage Grotesque",Georgia,sans-serif}
+h1{font-size:28px;margin:0 0 2px}h2{font-size:17px;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 16px}
+.demo{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--FAIBLE_DISPO);padding:8px 12px;border-radius:6px;margin-bottom:16px;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.kpi b{display:block;font-size:26px;line-height:1.1}.kpi span{color:var(--mute);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer;font:inherit;font-size:13px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+input,select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+svg{width:100%;height:auto;display:block}
+.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{cursor:pointer;color:var(--mute);font-weight:600}tr.row{cursor:pointer}tr.row:hover,tr.sel{background:var(--bg)}
+.tag{color:#fff;border-radius:4px;padding:1px 7px;font-size:12px}
+.tg{display:flex;gap:12px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
+.tg label{cursor:pointer}.tip{font-size:13px;color:var(--mute);min-height:20px}
+button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.note{color:var(--mute);font-size:12px;margin-top:14px}
+</style></head><body><main>
+<h1>Vélib' Métropole — disponibilité des stations</h1>
+<p class="sub">Maquette interactive du tableau de bord : même indicateurs et mêmes catégories que le pipeline Spark.</p>
+<div class="demo"><b>Données de démonstration.</b> Les stations et les valeurs sont fictives. Le tableau de bord réel, branché sur MongoDB, est <code>dashboard/app.py</code> (Streamlit).</div>
+<div class="kpis" id="kpis"></div>
+<div class="bar" id="chips" role="group" aria-label="Filtrer par catégorie"></div>
+<div class="bar"><input id="q" type="search" placeholder="Chercher une station" aria-label="Chercher une station">
+<select id="srt" aria-label="Trier par"><option value="fill-desc">Plus saturées</option><option value="fill-asc">Moins disponibles</option><option value="b-desc">Plus de vélos</option><option value="d-desc">Plus de bornettes</option><option value="name">Nom</option></select>
+<button class="chip" id="theme" aria-pressed="false">Mode sombre</button></div>
+<div class="grid">
+<div class="card"><h2>Carte des stations</h2><svg id="map" viewBox="0 0 400 300" role="img" aria-label="Carte des stations"></svg><div class="tip" id="maptip">Clique sur une station pour la détailler.</div></div>
+<div class="card"><h2>Évolution sur fenêtres de 5 minutes</h2>
+<div class="tg" id="tg"><label><input type="checkbox" value="mech" checked> Mécaniques</label><label><input type="checkbox" value="ebike" checked> Électriques</label><label><input type="checkbox" value="empty"> Stations vides</label><label><input type="checkbox" value="full"> Stations pleines</label></div>
+<svg id="city" viewBox="0 0 400 220" role="img" aria-label="Évolution de la métropole"></svg><div class="tip" id="citytip">Survole le graphique pour lire les valeurs.</div></div>
+</div>
+<div class="grid">
+<div class="card"><h2 id="dtitle">Détail d'une station</h2><div id="dkpi" class="kpis"></div><svg id="det" viewBox="0 0 400 180" role="img" aria-label="Évolution de la station"></svg><div class="tip" id="dtip"></div></div>
+<div class="card tbl"><h2>Classement <span id="cnt" style="font-weight:400;color:var(--mute)"></span></h2><table><thead><tr><th>Station</th><th>Catégorie</th><th>Vélos</th><th>Born.</th><th>Capacité</th><th>Remplissage</th></tr></thead><tbody id="tb"></tbody></table></div>
+</div>
+<p class="note">Un instantané décrit l'état d'une station à un instant donné : une variation entre deux collectes ne correspond pas forcément à une location.</p>
+<script>
+const LAB={VIDE:"Vide",FAIBLE_DISPO:"Faible dispo",NORMALE:"Normale",PRESQUE_PLEINE:"Presque pleine",PLEINE:"Pleine",HORS_SERVICE:"Hors service"};
+let seed=42;const rnd=()=>(seed=(seed*1664525+1013904223)%4294967296)/4294967296;
+const N=72,T=[];{const e=Math.floor(Date.now()/3e5)*3e5;for(let i=0;i<N;i++){const d=new Date(e-(N-1-i)*3e5);T.push(d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}))}}
+const stat=s=>{if(!s.inst)return"HORS_SERVICE";if(s.b===0)return"VIDE";if(s.d===0)return"PLEINE";const f=s.b/s.cap;if(s.b<=2||f<.1)return"FAIBLE_DISPO";if(s.d<=2||f>.9)return"PRESQUE_PLEINE";return"NORMALE"};
+const S=[];for(let i=0;i<90;i++){const cap=15+Math.floor(rnd()*36),r=rnd();let b=r<.1?0:r<.18?cap:Math.floor(rnd()*cap);const inst=rnd()>.04;
+const ser=Array(N);ser[N-1]=b;for(let k=N-2;k>=0;k--)ser[k]=Math.max(0,Math.min(cap,ser[k+1]+Math.round((rnd()-.5)*6)));
+const m=.35+rnd()*.3,s={id:i,name:"Station démo "+String(i+1).padStart(2,"0"),cap,b,d:cap-b,inst,m,ser,x:20+rnd()*360,y:20+rnd()*260};s.mech=Math.round(b*m);s.eb=b-s.mech;s.fill=b/cap;s.st=stat(s);S.push(s)}
+const city={mech:[],ebike:[],empty:[],full:[]};for(let k=0;k<N;k++){let a=0,e=0,v=0,f=0;S.forEach(s=>{if(!s.inst)return;const b=s.ser[k],me=Math.round(b*s.m);a+=me;e+=b-me;if(b===0)v++;if(b===s.cap)f++});city.mech.push(a);city.ebike.push(e);city.empty.push(v);city.full.push(f)}
+let flt=new Set(Object.keys(LAB)),sel=S[0].id;const $=id=>document.getElementById(id),css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function line(svg,tip,series,tipEl){const W=400,H=svg.viewBox.baseVal.height,p={l:34,r:8,t:8,b:20},on=series.filter(s=>s.on);
+const max=Math.max(1,...on.flatMap(s=>s.v)),x=i=>p.l+i*(W-p.l-p.r)/(N-1),y=v=>H-p.b-v*(H-p.t-p.b)/max;let h="";
+for(let g=0;g<=4;g++){const v=max*g/4;h+=`<line x1="${p.l}" x2="${W-p.r}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line")}"/><text x="${p.l-4}" y="${y(v)+3}" font-size="9" text-anchor="end" fill="${css("--mute")}">${Math.round(v)}</text>`}
+[0,18,36,54,71].forEach(i=>h+=`<text x="${x(i)}" y="${H-5}" font-size="9" text-anchor="middle" fill="${css("--mute")}">${T[i]}</text>`);
+on.forEach(s=>h+=`<polyline fill="none" stroke="${s.c}" stroke-width="2" points="${s.v.map((v,i)=>x(i)+","+y(v)).join(" ")}"/>`);
+h+=`<line id="cur${svg.id}" y1="${p.t}" y2="${H-p.b}" stroke="${css("--mute")}" opacity="0"/>`;svg.innerHTML=h;
+svg.onmousemove=svg.ontouchmove=ev=>{const r=svg.getBoundingClientRect(),c=ev.touches?ev.touches[0]:ev,i=Math.max(0,Math.min(N-1,Math.round(((c.clientX-r.left)/r.width*W-p.l)*(N-1)/(W-p.l-p.r)))),l=svg.querySelector("#cur"+svg.id);l.setAttribute("x1",x(i));l.setAttribute("x2",x(i));l.setAttribute("opacity",1);
+tipEl.textContent=T[i]+" — "+on.map(s=>s.n+" : "+s.v[i]).join(" · ")};}
+function drawCity(){const on=[...document.querySelectorAll("#tg input")].filter(i=>i.checked).map(i=>i.value),def=[["mech","Mécaniques","#2f9e5b"],["ebike","Électriques","#3f5fb5"],["empty","Vides","#d7301f"],["full","Pleines","#f08a24"]];
+line($("city"),0,def.map(d=>({n:d[1],c:d[2],v:city[d[0]],on:on.includes(d[0])})),$("citytip"))}
+function list(){const q=$("q").value.toLowerCase(),[k,o]=$("srt").value.split("-");let L=S.filter(s=>flt.has(s.st)&&s.name.toLowerCase().includes(q));
+const f={fill:s=>s.fill,b:s=>s.b,d:s=>s.d,name:s=>s.name}[k];L.sort((a,b)=>f(a)<f(b)?-1:f(a)>f(b)?1:0);if(o==="desc")L.reverse();return L}
+function render(){const L=list(),act=S.filter(s=>s.inst),tot=a=>act.reduce((x,s)=>x+a(s),0),n=s=>s.toLocaleString("fr-FR");
+$("kpis").innerHTML=[["Stations",S.length],["Vélos",tot(s=>s.b)],["Électriques",tot(s=>s.eb)],["Mécaniques",tot(s=>s.mech)],["Bornettes libres",tot(s=>s.d)],["À surveiller",S.filter(s=>s.st!=="NORMALE").length]].map(k=>`<div class="kpi"><b>${n(k[1])}</b><span>${k[0]}</span></div>`).join("");
+$("chips").innerHTML=Object.keys(LAB).map(k=>`<button class="chip" data-k="${k}" aria-pressed="${flt.has(k)}"><i style="background:var(--${k})"></i>${LAB[k]} (${S.filter(s=>s.st===k).length})</button>`).join("");
+$("tb").innerHTML=L.slice(0,15).map(s=>`<tr class="row ${s.id===sel?"sel":""}" tabindex="0" data-i="${s.id}"><td>${s.name}</td><td><span class="tag" style="background:var(--${s.st})">${LAB[s.st]}</span></td><td>${s.b}</td><td>${s.d}</td><td>${s.cap}</td><td>${Math.round(s.fill*100)} %</td></tr>`).join("")||`<tr><td colspan="6">Aucune station : élargis les filtres ou efface la recherche.</td></tr>`;
+$("cnt").textContent="— "+L.length+" station"+(L.length>1?"s":"");
+$("map").innerHTML=`<rect width="400" height="300" fill="none" stroke="${css("--line")}"/>`+S.map(s=>`<circle cx="${s.x}" cy="${s.y}" r="${s.id===sel?8:5}" fill="var(--${s.st})" opacity="${flt.has(s.st)?1:.12}" stroke="${s.id===sel?css("--ink"):"none"}" stroke-width="2" data-i="${s.id}" style="cursor:pointer"><title>${s.name}</title></circle>`).join("");
+const s=S[sel];$("dtitle").textContent=s.name;$("dkpi").innerHTML=[["Vélos",s.b],["Bornettes",s.d],["Capacité",s.cap],[LAB[s.st],Math.round(s.fill*100)+" %"]].map(k=>`<div class="kpi"><b>${k[1]}</b><span>${k[0]}</span></div>`).join("");
+line($("det"),0,[{n:"Vélos",c:"#0b7a75",v:s.ser,on:true},{n:"Bornettes",c:"#f08a24",v:s.ser.map(v=>s.cap-v),on:true}],$("dtip"));drawCity()}
+document.addEventListener("click",e=>{const c=e.target.closest(".chip[data-k]"),r=e.target.closest("[data-i]");
+if(c){const k=c.dataset.k;flt.has(k)?flt.delete(k):flt.add(k);if(!flt.size)flt=new Set(Object.keys(LAB))}else if(r){sel=+r.dataset.i;$("maptip").textContent=S[sel].name+" — "+LAB[S[sel].st]+" : "+S[sel].b+" vélos, "+S[sel].d+" bornettes"}else return;render()});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches("tr.row")){sel=+e.target.dataset.i;render()}});
+$("q").oninput=$("srt").onchange=render;$("tg").onchange=drawCity;
+$("theme").onclick=()=>{const r=document.documentElement,d=(r.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))==="dark";r.dataset.theme=d?"light":"dark";$("theme").setAttribute("aria-pressed",!d);$("theme").textContent=d?"Mode sombre":"Mode clair";render()};
+render();
+</script></main></body></html>

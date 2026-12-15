@@ -294,3 +294,13 @@ Pour arrêter les services, utiliser `docker compose down` (les données sont co
 - API station_status : https://velib-metropole-opendata.smovengo.cloud/opendata/Velib_Metropole/station_status.json
 - API station_information : https://velib-metropole-opendata.smovengo.cloud/opendata/Velib_Metropole/station_information.json
 - Standard GBFS : https://gbfs.org/
+
+## Tableau de bord interactif de démonstration
+
+`dashboard/demo/index.html` est une page autonome (données **fictives**) qui présente les indicateurs du projet : filtres par catégorie, recherche, classement, carte et courbes sur fenêtres de 5 minutes.
+
+```bash
+./scripts/serve_demo.sh          # http://localhost:8000 (Codespaces : onglet PORTS)
+```
+
+Le tableau de bord branché sur les vraies données MongoDB reste `dashboard/app.py` (`streamlit run dashboard/app.py`).
